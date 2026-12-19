@@ -1,0 +1,9 @@
+{
+  "name": "knowmesh-netlify",
+  "version": "2.8.11",
+  "private": true,
+  "description": "知脉 KNOWMESH - Netlify 自动抓取 AI 资讯 + 智谱免费 API 提炼部署包",
+  "dependencies": {
+    "@netlify/blobs": "^8.1.0"
+  }
+}
