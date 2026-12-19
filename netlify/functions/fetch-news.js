@@ -1,30 +1,32 @@
-// 定时自动抓取 13 个中英文 AI / 科技 RSS & Atom 源 → 并发调智谱免费 API 提炼成知脉卡片 JSON → 存入 Netlify Blobs
-// 调度周期见 netlify.toml: schedule = "0 */2 * * *"（每 2 小时执行一次，每次最多并发提炼 6 篇）
+// 定时自动抓取 15 个中英文 AI / 科技 RSS & Atom 源 → 并发调智谱免费 API 提炼成知脉卡片 JSON → 存入 Netlify Blobs
+// 调度周期见 netlify.toml: schedule = "0 * * * *"（每 1 小时执行一次，每次最多并发提炼 7 篇，日更最高约 168 篇）
 const { getStore } = require('@netlify/blobs');
 
 const ZHIPU_ENDPOINT = 'https://open.bigmodel.cn/api/paas/v4/chat/completions';
-const BATCH_SIZE = 6;       // 每次定时任务并发提炼的文章数
-const MAX_STORED = 200;     // 公共文章库最多保留最新 200 篇
+const BATCH_SIZE = 7;       // 每次定时任务并发提炼的文章数（24次/天 × 7篇 ≈ 168篇/天）
+const MAX_STORED = 300;     // 公共文章库最多保留最新 300 篇
 const FETCH_TIMEOUT = 5000; // 单个 RSS 源超时时间
 const AI_TIMEOUT = 12000;   // 单次智谱 API 摘要超时时间
 
 // 泛科技源使用关键词过滤，确保只入库 AI / 智能体 / 效率工具相关内容
 const AI_KEYWORD_RE = /AI|人工智能|大模型|语言模型|LLM|Agent|智能体|RAG|GPT|ChatGPT|Claude|Gemini|DeepSeek|Qwen|通义|智谱|OpenAI|Anthropic|生成式|多模态|提示词|Prompt|MCP|机器人|机器学习|神经网络|开源模型|Copilot|Cursor|工作流|算力|推理|微调|向量/i;
 
-// 13 个已实测连通的公开、稳定 RSS / Atom 源（中英文均衡覆盖）
+// 15 个已实测连通的公开、稳定 RSS / Atom 源（中英文均衡覆盖）
 const RSS_FEEDS = [
-  // 中文源（5）
+  // 中文源（6）
   { name: '量子位', url: 'https://www.qbitai.com/feed', topicId: 't_trend', domainId: 'dom_trend', filterAi: false },
   { name: '少数派', url: 'https://sspai.com/feed', topicId: 't_workflow', domainId: 'dom_work', filterAi: true },
   { name: '爱范儿', url: 'https://www.ifanr.com/feed', topicId: 't_trend', domainId: 'dom_trend', filterAi: true },
   { name: 'IT之家', url: 'https://www.ithome.com/rss/', topicId: 't_trend', domainId: 'dom_trend', filterAi: true },
+  { name: 'TechWeb', url: 'https://www.techweb.com.cn/rss/allnews.xml', topicId: 't_trend', domainId: 'dom_trend', filterAi: true },
   { name: '阮一峰网络日志', url: 'https://www.ruanyifeng.com/blog/atom.xml', topicId: 't_workflow', domainId: 'dom_work', filterAi: true },
-  // 英文源（8）
+  // 英文源（9）
   { name: 'OpenAI Blog', url: 'https://openai.com/news/rss.xml', topicId: 't_trend', domainId: 'dom_trend', filterAi: false },
   { name: 'Google AI', url: 'https://blog.google/technology/ai/rss/', topicId: 't_trend', domainId: 'dom_trend', filterAi: false },
   { name: 'Hugging Face', url: 'https://huggingface.co/blog/feed.xml', topicId: 't_agent', domainId: 'dom_build', filterAi: false },
   { name: 'The Verge AI', url: 'https://www.theverge.com/rss/ai-artificial-intelligence/index.xml', topicId: 't_trend', domainId: 'dom_trend', filterAi: false },
   { name: 'TechCrunch AI', url: 'https://techcrunch.com/category/artificial-intelligence/feed/', topicId: 't_trend', domainId: 'dom_trend', filterAi: false },
+  { name: 'MIT Tech Review', url: 'https://www.technologyreview.com/feed/', topicId: 't_trend', domainId: 'dom_trend', filterAi: true },
   { name: 'The Decoder', url: 'https://the-decoder.com/feed/', topicId: 't_trend', domainId: 'dom_trend', filterAi: false },
   { name: 'MarkTechPost', url: 'https://www.marktechpost.com/feed/', topicId: 't_agent', domainId: 'dom_build', filterAi: false },
   { name: 'Simon Willison', url: 'https://simonwillison.net/atom/everything/', topicId: 't_agent', domainId: 'dom_build', filterAi: true }
@@ -181,7 +183,7 @@ exports.handler = async () => {
   const existing = (await store.get('articles', { type: 'json' })) || [];
   const existingUrls = new Set(existing.map((a) => a.sourceUrl));
 
-  // 1. 并发拉取全部 13 个 RSS / Atom 源
+  // 1. 并发拉取全部 15 个 RSS / Atom 源
   const feedResults = await Promise.allSettled(
     RSS_FEEDS.map(async (feed) => {
       const resp = await fetchWithTimeout(
